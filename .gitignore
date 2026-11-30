@@ -119,3 +119,9 @@ scripts/observability/state/*.json
 !scripts/observability/state/.gitkeep
 scripts/prompt-generator/state/
 
+# Facebook Autopost — credenciais locais, artes geradas e estado de execução
+scripts/facebook-autopost/.env
+scripts/facebook-autopost/output/
+scripts/facebook-autopost/state/
+
+
