@@ -8,14 +8,22 @@ import { db, doc, getDoc, setDoc, serverTimestamp, onSnapshot } from "../../scri
 import { podeVisualizar } from '../../shared/permissoes.js';
 import { tData } from '../../shared/tenant-query.js';
 import { escHtml } from '../../shared/sanitize.js';
+import { getEmpresaId } from '../../scripts/kernel.js';
 import { RBAC_CARD_PARA_MODULO_ID, dashboardShared } from './dashboard-state.js';
 import {
-  HOME_MODULOS_PRIMARIOS,
   PAINEL_CAMPO_MAIS,
   lerMaisModulosAbertoLocal,
   gravarMaisModulosAbertoLocal,
   maisModulosAbertoFromPainel,
 } from './dashboard-home-enxuto.js';
+import {
+  initHomeFavoritos,
+  getHomeFavoritos,
+  isHomeFavorito,
+  toggleHomeFavorito,
+  substituirFavoritoHome,
+  reordenarFavoritosHome,
+} from '../../shared/home-favoritos.js';
 
 export const dashboardUiMixin = {
   // ===== RELÓGIO & DATA COMPLETA =====
@@ -228,20 +236,292 @@ export const dashboardUiMixin = {
     this.renderCalendar();
   },
 
-  // ===== MÓDULOS (home enxuta + preferência online config/painel) =====
+  // ===== MÓDULOS (home enxuta + favoritos personalizáveis + config/painel) =====
   setupModules() {
     document.querySelectorAll('.module-card[data-module]').forEach(card => {
       const moduloId = RBAC_CARD_PARA_MODULO_ID[card.getAttribute('data-module')];
       if (moduloId && !podeVisualizar(moduloId)) {
         card.style.display = 'none';
+        card.dataset.rbacHidden = '1';
         return;
       }
-      card.addEventListener('click', () => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.home-fav-star')) return;
         const module = card.getAttribute('data-module');
         this.navigateTo(module);
       });
     });
+    this._initHomeFavoritosPainel();
     this._aplicarHomeEnxuta();
+  },
+
+  _initHomeFavoritosPainel() {
+    let empresaId = '';
+    try { empresaId = getEmpresaId(); } catch { empresaId = ''; }
+    if (dashboardShared.uid && empresaId) {
+      initHomeFavoritos({ uid: dashboardShared.uid, empresaId });
+    }
+
+    this._garantirEstrelasHome();
+    this._aplicarLayoutFavoritosHome();
+    this._setupDragFavoritosHome();
+    this._garantirDialogSubstituirFavorito();
+
+    if (!this._homeFavBound) {
+      this._homeFavBound = true;
+      window.addEventListener('cc-home-favoritos-changed', () => {
+        this._aplicarLayoutFavoritosHome();
+        this._sincronizarSidebarComFavoritos();
+      });
+    }
+  },
+
+  _garantirEstrelasHome() {
+    document.querySelectorAll('.module-card[data-module]').forEach((card) => {
+      if (card.dataset.rbacHidden === '1') return;
+      let btn = card.querySelector('.home-fav-star');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'home-fav-star';
+        btn.setAttribute('aria-label', 'Favoritar módulo');
+        card.appendChild(btn);
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this._onStarHomeFavorito(card.getAttribute('data-module'));
+        });
+      }
+    });
+  },
+
+  async _onStarHomeFavorito(moduleId) {
+    const resultado = await toggleHomeFavorito(moduleId);
+    if (resultado?.precisaSubstituir) {
+      this._abrirDialogSubstituirFavorito(moduleId);
+    }
+  },
+
+  _aplicarLayoutFavoritosHome() {
+    const gridFav = document.getElementById('modules-grid-primarios');
+    const gridMais = document.getElementById('modules-grid-mais');
+    if (!gridFav || !gridMais) return;
+
+    const section = document.getElementById('modules-section');
+    const cards = [...(section ? section.querySelectorAll('.module-card[data-module]') : [])];
+    const byId = new Map();
+    cards.forEach((c) => byId.set(c.getAttribute('data-module'), c));
+
+    const favoritos = getHomeFavoritos();
+    favoritos.forEach((id) => {
+      const card = byId.get(id);
+      if (!card || card.dataset.rbacHidden === '1') return;
+      card.dataset.homeTier = 'primario';
+      card.draggable = true;
+      gridFav.appendChild(card);
+    });
+
+    // Demais módulos (ordem estável do HTML original via data-module no DOM restante)
+    const resto = cards
+      .filter((c) => !favoritos.includes(c.getAttribute('data-module')))
+      .filter((c) => c.dataset.rbacHidden !== '1');
+    resto.forEach((card) => {
+      card.dataset.homeTier = 'mais';
+      card.draggable = false;
+      card.classList.remove('home-fav-dragging', 'home-fav-drag-over');
+      gridMais.appendChild(card);
+    });
+
+    this._atualizarEstrelasHome();
+    this._sincronizarSidebarComFavoritos();
+  },
+
+  _atualizarEstrelasHome() {
+    document.querySelectorAll('.module-card[data-module] .home-fav-star').forEach((btn) => {
+      const card = btn.closest('.module-card[data-module]');
+      const id = card?.getAttribute('data-module');
+      const on = isHomeFavorito(id);
+      btn.classList.toggle('on', on);
+      btn.textContent = on ? '★' : '☆';
+      btn.title = on ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  },
+
+  _setupDragFavoritosHome() {
+    const grid = document.getElementById('modules-grid-primarios');
+    if (!grid || grid.dataset.homeFavDnD === '1') return;
+    grid.dataset.homeFavDnD = '1';
+
+    let dragSrc = null;
+
+    grid.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('.module-card[data-module]');
+      if (!card || !grid.contains(card)) return;
+      if (e.target.closest('.home-fav-star')) {
+        e.preventDefault();
+        return;
+      }
+      dragSrc = card;
+      card.classList.add('home-fav-dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', card.getAttribute('data-module') || ''); } catch { /* ignore */ }
+    });
+
+    grid.addEventListener('dragend', () => {
+      if (dragSrc) dragSrc.classList.remove('home-fav-dragging');
+      grid.querySelectorAll('.home-fav-drag-over').forEach((el) => el.classList.remove('home-fav-drag-over'));
+      dragSrc = null;
+    });
+
+    grid.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      const card = e.target.closest('.module-card[data-module]');
+      if (!card || card === dragSrc || !grid.contains(card)) return;
+      grid.querySelectorAll('.home-fav-drag-over').forEach((el) => el.classList.remove('home-fav-drag-over'));
+      card.classList.add('home-fav-drag-over');
+      e.dataTransfer.dropEffect = 'move';
+    });
+
+    grid.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const target = e.target.closest('.module-card[data-module]');
+      if (!target || !dragSrc || target === dragSrc || !grid.contains(target)) return;
+      target.classList.remove('home-fav-drag-over');
+
+      const ids = [...grid.querySelectorAll('.module-card[data-module]')].map((c) => c.getAttribute('data-module'));
+      const from = ids.indexOf(dragSrc.getAttribute('data-module'));
+      const targetId = target.getAttribute('data-module');
+      if (from < 0 || !targetId) return;
+
+      const rect = target.getBoundingClientRect();
+      const after = e.clientX > rect.left + rect.width / 2;
+      const ordered = ids.slice();
+      const [item] = ordered.splice(from, 1);
+      let insertAt = ordered.indexOf(targetId);
+      if (insertAt < 0) return;
+      if (after) insertAt += 1;
+      ordered.splice(insertAt, 0, item);
+
+      const toIndex = ordered.indexOf(item);
+      reordenarFavoritosHome(from, toIndex);
+    });
+  },
+
+  _sincronizarSidebarComFavoritos() {
+    const navEl = document.getElementById('sidebar-nav');
+    const toggle = document.getElementById('sidebar-mais-toggle');
+    const mais = document.getElementById('sidebar-mais-itens');
+    if (!navEl || !toggle) return;
+
+    const favoritos = getHomeFavoritos();
+    // Mapeia data-module do card → data-sid da sidebar (agenda ↔ acaodasemana)
+    const sidDeModulo = (id) => (id === 'acaodasemana' ? 'agenda' : id);
+
+    favoritos.forEach((id) => {
+      const sid = sidDeModulo(id);
+      const el = navEl.querySelector(`.sidebar-item[data-sid="${sid}"]`);
+      if (!el) return;
+      el.dataset.homeTier = 'primario';
+      if (mais && mais.contains(el)) {
+        navEl.insertBefore(el, toggle);
+      } else {
+        navEl.insertBefore(el, toggle);
+      }
+    });
+
+    // Itens estáticos que não estão nos favoritos voltam para "Mais"
+    if (mais) {
+      [...navEl.querySelectorAll('.sidebar-item[data-sid]')].forEach((el) => {
+        if (el.closest('#sidebar-mais-itens')) return;
+        if (el.dataset.ccFav === '1') return; // injetados pela Central de Módulos
+        const sid = el.dataset.sid;
+        const moduloId = sid === 'agenda' ? 'acaodasemana' : sid;
+        if (favoritos.includes(moduloId) || favoritos.includes(sid)) return;
+        if (sid === 'notas') return; // utilitário permanece em Mais
+        el.dataset.homeTier = 'mais';
+        mais.appendChild(el);
+      });
+    }
+  },
+
+  _garantirDialogSubstituirFavorito() {
+    if (document.getElementById('home-fav-replace')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'home-fav-replace';
+    wrap.className = 'home-fav-replace';
+    wrap.hidden = true;
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML = `
+      <div class="home-fav-replace-box">
+        <div class="home-fav-replace-title">Substituir favorito</div>
+        <p class="home-fav-replace-desc">Os 8 espaços estão ocupados. Escolha qual módulo sair para liberar a vaga.</p>
+        <div class="home-fav-replace-list" id="home-fav-replace-list"></div>
+        <div class="home-fav-replace-actions">
+          <button type="button" class="home-fav-replace-cancel" id="home-fav-replace-cancel">Cancelar</button>
+          <button type="button" class="home-fav-replace-ok" id="home-fav-replace-ok" disabled>Substituir</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+
+    this._homeFavReplacePending = null;
+    this._homeFavReplaceChoice = null;
+
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) this._fecharDialogSubstituirFavorito();
+    });
+    document.getElementById('home-fav-replace-cancel')?.addEventListener('click', () => {
+      this._fecharDialogSubstituirFavorito();
+    });
+    document.getElementById('home-fav-replace-ok')?.addEventListener('click', async () => {
+      const addId = this._homeFavReplacePending;
+      const remId = this._homeFavReplaceChoice;
+      if (!addId || !remId) return;
+      await substituirFavoritoHome(remId, addId);
+      this._fecharDialogSubstituirFavorito();
+    });
+  },
+
+  _abrirDialogSubstituirFavorito(novoId) {
+    this._garantirDialogSubstituirFavorito();
+    const wrap = document.getElementById('home-fav-replace');
+    const list = document.getElementById('home-fav-replace-list');
+    const okBtn = document.getElementById('home-fav-replace-ok');
+    if (!wrap || !list) return;
+
+    this._homeFavReplacePending = novoId;
+    this._homeFavReplaceChoice = null;
+    if (okBtn) okBtn.disabled = true;
+
+    const section = document.getElementById('modules-section');
+    list.innerHTML = getHomeFavoritos().map((id) => {
+      const card = section?.querySelector(`.module-card[data-module="${id}"]`);
+      const nome = card?.querySelector('h3')?.textContent?.trim() || id;
+      const icone = card?.querySelector('.module-icon')?.textContent?.trim() || '📦';
+      return `<button type="button" class="home-fav-replace-item" data-id="${escHtml(id)}">
+        <span class="home-fav-replace-ico">${escHtml(icone)}</span>
+        <span class="home-fav-replace-nome">${escHtml(nome)}</span>
+      </button>`;
+    }).join('');
+
+    list.querySelectorAll('.home-fav-replace-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        list.querySelectorAll('.home-fav-replace-item').forEach((b) => b.classList.remove('on'));
+        btn.classList.add('on');
+        this._homeFavReplaceChoice = btn.dataset.id;
+        if (okBtn) okBtn.disabled = false;
+      });
+    });
+
+    wrap.hidden = false;
+  },
+
+  _fecharDialogSubstituirFavorito() {
+    const wrap = document.getElementById('home-fav-replace');
+    if (wrap) wrap.hidden = true;
+    this._homeFavReplacePending = null;
+    this._homeFavReplaceChoice = null;
   },
 
   _aplicarHomeEnxuta() {
@@ -279,14 +559,8 @@ export const dashboardUiMixin = {
       });
     }
 
-    // Garante ordem canônica dos 7 no grid (caso HTML mude)
-    const grid = document.getElementById('modules-grid-primarios');
-    if (grid) {
-      HOME_MODULOS_PRIMARIOS.forEach(id => {
-        const el = grid.querySelector(`.module-card[data-module="${id}"]`);
-        if (el) grid.appendChild(el);
-      });
-    }
+    // Layout dos favoritos (substitui a ordem fixa dos 8 primários)
+    this._aplicarLayoutFavoritosHome();
   },
 
   async _syncMaisModulosFromFirestore() {

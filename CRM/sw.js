@@ -109,6 +109,7 @@ const SHELL = [
   '/CRM/shared/dock.js',
   '/CRM/shared/env-config.js',
   '/CRM/shared/favoritos.js',
+  '/CRM/shared/home-favoritos.js',
   '/CRM/shared/menu-favoritos.js',
   '/CRM/shared/obs-expand.js',
   '/CRM/shared/permissoes.js',

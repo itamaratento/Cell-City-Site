@@ -141,6 +141,7 @@ export const STORAGE_KEYS = {
   // dock / sidebar / favoritos / central
   DOCK_ORDEM: 'cc_dock_ordem',
   FAVORITOS: 'cc_favoritos',
+  HOME_FAVORITOS: 'cc_home_favoritos',
   MODULOS_FAVS: 'cc_modulos_favs',
   MODULOS_CATALOGO: 'cc_modulos_catalogo',
   MODULOS_LOG: 'cc_modulos_log',

@@ -3,6 +3,8 @@ CELL CITY CRM — DASHBOARD — EVENTOS
 Etapa 5 da refatoração modular: listeners globais, atalhos e sidebar (drag-and-drop).
 Mixin aplicado em Dashboard.prototype (ver dashboard.js) — mesmo `this` de sempre.
 ============================================ */
+import { HOME_MODULOS_PRIMARIOS } from './dashboard-home-enxuto.js';
+import { getHomeFavoritos } from '../../shared/home-favoritos.js';
 
 export const dashboardEventsMixin = {
   // ===== BOTÃO DE ATUALIZAÇÃO (recarrega o painel) =====
@@ -76,8 +78,7 @@ export const dashboardEventsMixin = {
     if (!navEl) return;
 
     const ORDER_KEY = 'cc_sidebar_order';
-    // Home enxuta: os 8 primários ficam fixos no topo (ordem canônica).
-    const PRIMARIOS = ['os', 'caixa', 'estoque', 'compras', 'central-alertas', 'clientes', 'pos-venda', 'relatorios'];
+    const sidDeModulo = (id) => (id === 'acaodasemana' ? 'agenda' : id);
 
     const saveOrder = () => {
       const sids = [...navEl.querySelectorAll('.sidebar-item[data-sid]')].map(el => el.dataset.sid);
@@ -85,10 +86,12 @@ export const dashboardEventsMixin = {
     };
 
     const restoreOrder = () => {
-      // Sempre reaplica os 7 primeiro (ignora ordem antiga que misturava tudo)
+      // Preferência do painel (favoritos) tem prioridade sobre o default dos 8.
+      const favoritos = getHomeFavoritos().map(sidDeModulo);
+      const primarios = favoritos.length ? favoritos : HOME_MODULOS_PRIMARIOS.slice();
       const toggle = document.getElementById('sidebar-mais-toggle');
       const mais = document.getElementById('sidebar-mais-itens');
-      PRIMARIOS.forEach(sid => {
+      primarios.forEach(sid => {
         const el = navEl.querySelector(`.sidebar-item[data-sid="${sid}"]`);
         if (el) navEl.insertBefore(el, toggle || mais || null);
       });
@@ -96,12 +99,16 @@ export const dashboardEventsMixin = {
       try {
         const saved = JSON.parse(localStorage.getItem(ORDER_KEY) || '[]');
         if (!saved.length || !mais) return;
-        const resto = saved.filter(sid => !PRIMARIOS.includes(sid));
+        const resto = saved.filter(sid => !primarios.includes(sid));
         resto.forEach(sid => {
           const el = mais.querySelector(`[data-sid="${sid}"]`) || navEl.querySelector(`[data-sid="${sid}"]`);
           if (el && mais.contains(el)) mais.appendChild(el);
         });
       } catch (_) {}
+      // Espelha favoritos ↔ Mais (itens que saíram do topo)
+      if (typeof this._sincronizarSidebarComFavoritos === 'function') {
+        this._sincronizarSidebarComFavoritos();
+      }
     };
 
     restoreOrder();

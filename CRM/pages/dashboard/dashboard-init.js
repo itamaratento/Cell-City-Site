@@ -19,6 +19,10 @@ export const dashboardInitMixin = {
     this.setupModules();
     this.setupDockTools();
     this.setupSidebar();
+    // Sidebar restoreOrder pode reordenar itens; reaplica favoritos do painel.
+    if (typeof this._sincronizarSidebarComFavoritos === 'function') {
+      this._sincronizarSidebarComFavoritos();
+    }
     this.setupKeyboardShortcuts();
     this.setupOutsideClicks();
     this.setupConfigAlertas();

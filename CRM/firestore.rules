@@ -580,8 +580,10 @@ service cloud.firestore {
     }
 
     // Preferências por usuário (ex.: usuarios/{uid}/preferencias/modulos —
-    // favoritos da Central de Módulos; usuarios/{uid}/preferencias/layout —
-    // modoHome/sidebarCompacta). Cada usuário só acessa a própria subcoleção.
+    // favoritos da Central de Módulos; usuarios/{uid}/preferencias/home —
+    // 8 cartões de acesso rápido do Dashboard, isolados por empresa em
+    // porEmpresa; usuarios/{uid}/preferencias/layout — modoHome/sidebarCompacta).
+    // Cada usuário só acessa a própria subcoleção.
     match /usuarios/{uid}/preferencias/{prefId} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
