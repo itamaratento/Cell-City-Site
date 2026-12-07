@@ -304,3 +304,6 @@ header.cx-header h1 { font-size: 18px; font-weight: 700; color: var(--green-ligh
 
 /* ── Bruto info no card ── */
 .lanc-bruto { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+.lanc-itens{margin:4px 0 2px;font-size:12px;color:var(--text2,#94a3b8);line-height:1.35}
+.lanc-item{opacity:.95}
