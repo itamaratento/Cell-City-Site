@@ -461,11 +461,27 @@ function cardLancamento(l) {
     const valorExibido = l.tipo === 'saida' ? l.valor : lucro;
     const temCusto = l.tipo !== 'saida' && (l.custo || 0) > 0;
     const localTxt = l.tipo === 'saida' ? '' : ` · ${labelLocal(normalizarLocal(l.localVenda))}`;
+    const origemTxt = l.origem ? ` · ${esc(l.origem)}` : '';
+    const pagTxt = l.formaPagamento && l.formaPagamento !== 'não informado'
+        ? ` · ${esc(l.formaPagamento)}` : '';
+    const itens = Array.isArray(l.itens) ? l.itens : [];
+    const itensHtml = itens.length > 1
+        ? `<div class="lanc-itens">${itens.map(it => {
+            const q = Math.max(1, Number(it.qtd) || 1);
+            const nome = q > 1 ? `${q}× ${it.nome || '?'}` : (it.nome || '?');
+            const pu = Number(it.precoUnitario || 0) * q;
+            const cu = Number(it.custoUnitario || 0) * q;
+            const svc = it.servico ? ' (serviço)' : '';
+            return `<div class="lanc-item">• ${esc(nome)}${svc} — ${formatarMoeda(pu)}${cu ? ` · custo ${formatarMoeda(cu)}` : ''}</div>`;
+        }).join('')}</div>`
+        : '';
+    const numTxt = l.numero != null ? `#${esc(String(l.numero))} · ` : '';
     return `
         <div class="lancamento-card tipo-${l.tipo}">
             <div class="lanc-info">
-                <div class="lanc-desc">${esc(l.descricao)}</div>
-                <div class="lanc-meta">${esc(l.categoria)} · ${l.data}${localTxt}</div>
+                <div class="lanc-desc">${numTxt}${esc(l.descricao)}</div>
+                ${itensHtml}
+                <div class="lanc-meta">${esc(l.categoria)} · ${l.data}${localTxt}${pagTxt}${origemTxt}</div>
                 ${temCusto ? `<div class="lanc-bruto">💵 bruto: ${formatarMoeda(l.valor)}</div>` : ''}
                 ${l.obs ? `<div class="lanc-obs">${esc(l.obs)}</div>` : ''}
             </div>
@@ -478,7 +494,6 @@ function cardLancamento(l) {
             </div>
         </div>`;
 }
-
 function renderLista(lancamentos) {
     const el = document.getElementById('lista-lancamentos');
     document.getElementById('contador-lancamentos').textContent = lancamentos.length;

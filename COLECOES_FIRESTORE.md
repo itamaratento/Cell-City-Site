@@ -309,6 +309,11 @@ Lançamentos financeiros do caixa.
 | `empresa_id` | `string?` | ID da empresa (multi-tenancy) |
 | `criadoEm` | `timestamp` | Data de criação |
 | `atualizadoEm` | `timestamp?` | Data da última atualização |
+| `itens` | `array?` | Itens da venda (Telegram/conjunto): `{nome, qtd, precoUnitario, custoUnitario, servico}` |
+| `formaPagamento` | `string?` | pix / dinheiro / cartão / não informado |
+| `origem` | `string?` | Ex.: `Telegram`, `crm` |
+| `numero` | `number?` | Número curto exibido no bot (`#123`) |
+| `localVenda` | `string?` | `loja` ou `feira` |
 
 ### `categorias_caixa`
 **Document ID:** Nome da categoria (ex: `Vendas`)
