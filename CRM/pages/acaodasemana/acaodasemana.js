@@ -25,7 +25,7 @@ import {
   eventoJaPresenteNasNotas,
   mesclarNotasComEvento,
   montarResumoEvento,
-} from './link-inteligente.js?v=20261125-4';
+} from './link-inteligente.js?v=20261212-1';
 
 // ── 5 cores estilo lembretes do Windows ────────────────────────────
 const CORES = {
@@ -320,7 +320,7 @@ function renderTarefasLista() {
   tarefasListaEl.innerHTML = ordenadas.map((t) => {
     const corInfo = CORES[corValida(t.cor || corDiaSel)];
     const horaHtml = t.hora ? `<span class="ag-tarefa-hora">${escHtml(t.hora)}</span>` : '';
-    const descHtml = t.descricao ? `<div class="ag-tarefa-desc">${escHtml(t.descricao)}</div>` : '';
+    const descHtml = t.descricao ? `<div class="ag-tarefa-desc" title="Abrir tarefa para ver a descrição completa">${escHtml(t.descricao.slice(0, 180))}${t.descricao.length > 180 ? '…' : ''}</div>` : '';
     let metaTxt = '';
     if (t.lembrete) {
       const suf = t.horaAlerta && t.horaAlerta !== t.hora ? ` · alerta às ${t.horaAlerta}` : '';
@@ -357,6 +357,7 @@ function renderTarefasLista() {
     card.querySelector('[data-acao="editar"]')?.addEventListener('click', () => {
       editarTarefaIndividual(taskId);
     });
+    card.querySelector('.ag-tarefa-desc')?.addEventListener('click', () => editarTarefaIndividual(taskId));
     card.querySelector('[data-acao="excluir"]')?.addEventListener('click', () => {
       removerTarefaIndividual(taskId);
     });

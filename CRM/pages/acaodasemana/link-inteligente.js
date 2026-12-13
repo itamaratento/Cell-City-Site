@@ -320,7 +320,7 @@ export function lerLinkInteligente(searchString, fallbackDataIso = '', hashStrin
   }
 
   const titulo = limparTextoSeguro(pTit.valor, { multilinhas: false, max: 200 });
-  const descricao = limparTextoSeguro(pDesc.valor, { multilinhas: true, max: 1000 });
+  const descricao = limparTextoSeguro(pDesc.valor, { multilinhas: true, max: 5000 });
 
   const horario = resHora.valido ? resHora.hora : '';
   const resLemb = parseLembreteParam(pLemb.valor, horario);
@@ -364,7 +364,7 @@ export function montarTextoCanonicoTarefa({ hora = '', titulo = '', descricao = 
   const hRes = parseHorarioParam(hora);
   const horaLimpa = hRes.valido ? hRes.hora : '';
   const titLimpo = limparTextoSeguro(titulo, { multilinhas: false, max: 200 });
-  const descLimpa = limparTextoSeguro(descricao, { multilinhas: false, max: 500 });
+  const descLimpa = limparTextoSeguro(descricao, { multilinhas: false, max: 5000 });
 
   let cabeca = '';
   if (horaLimpa && titLimpo) {
@@ -395,7 +395,7 @@ export function criarRegistroTarefa({
   const hRes = parseHorarioParam(hora || horario);
   const horaLimpa = hRes.valido ? hRes.hora : '';
   const titLimpo = limparTextoSeguro(titulo, { multilinhas: false, max: 200 });
-  const descLimpa = limparTextoSeguro(descricao, { multilinhas: true, max: 1000 });
+  const descLimpa = limparTextoSeguro(descricao, { multilinhas: true, max: 5000 });
   const lRes = parseLembreteParam(lembrete, horaLimpa);
   const lembreteTexto = lRes.valido ? lRes.texto : limparTextoSeguro(lembrete, { max: 160 });
   const desativadoExplicito = lRes.valido && !lRes.vazio && !lRes.ativarDashboard;
@@ -736,7 +736,7 @@ export function montarResumoEvento({
 } = {}) {
   const dataBr = dataIso ? isoParaBr(dataIso) : '';
   const tit = limparTextoSeguro(titulo, { max: 200 });
-  const desc = limparTextoSeguro(descricao, { multilinhas: true, max: 1000 });
+  const desc = limparTextoSeguro(descricao, { multilinhas: true, max: 5000 });
   const hRes = parseHorarioParam(horario);
   const hora = hRes.valido ? hRes.hora : '';
   const lemb = limparTextoSeguro(lembrete, { max: 160 });
