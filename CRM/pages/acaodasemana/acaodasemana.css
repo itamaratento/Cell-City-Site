@@ -380,6 +380,7 @@ body.ag-den-expandido { --cel-h: 132px; }     /* expandido */
     line-height: 1.4;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    cursor: pointer;
 }
 .ag-tarefa-meta {
     font-size: 11.5px;
