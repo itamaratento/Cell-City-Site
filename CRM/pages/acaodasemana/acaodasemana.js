@@ -869,6 +869,10 @@ function segundaDaSemana(iso) {
   return deslocarDataISO(iso, dia === 0 ? -6 : 1 - dia);
 }
 
+function dataISOValida(iso) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) && parseDataParam(iso).valido;
+}
+
 function clonarTarefaPendente(tarefa) {
   return criarRegistroTarefa({
     hora: tarefa.hora, titulo: tarefa.titulo, descricao: tarefa.descricao,
@@ -938,7 +942,7 @@ async function duplicarDatas(mapeamento, descricao) {
 duplicarDiaBtn?.addEventListener('click', async () => {
   const destino = window.prompt('Data de destino (AAAA-MM-DD):', deslocarDataISO(diaSelecionado, 1));
   if (!destino) return;
-  if (!parseDataParam(destino).valido) { toast('⚠️ Data inválida'); return; }
+  if (!dataISOValida(destino)) { toast('⚠️ Data inválida'); return; }
   if (destino === diaSelecionado) { toast('⚠️ Escolha uma data diferente'); return; }
   await duplicarDatas([{ origem: diaSelecionado, destino }], `Duplicar tarefas de ${fmtData(diaSelecionado)} para ${fmtData(destino)}?`);
 });
@@ -947,7 +951,7 @@ duplicarSemanaBtn?.addEventListener('click', async () => {
   const origemSegunda = segundaDaSemana(diaSelecionado);
   const destinoEscolhido = window.prompt('Informe uma data da semana de destino (AAAA-MM-DD):', deslocarDataISO(origemSegunda, 7));
   if (!destinoEscolhido) return;
-  if (!parseDataParam(destinoEscolhido).valido) { toast('⚠️ Data inválida'); return; }
+  if (!dataISOValida(destinoEscolhido)) { toast('⚠️ Data inválida'); return; }
   const destinoSegunda = segundaDaSemana(destinoEscolhido);
   if (destinoSegunda === origemSegunda) { toast('⚠️ Escolha outra semana'); return; }
   const mapa = Array.from({ length: 7 }, (_, i) => ({
