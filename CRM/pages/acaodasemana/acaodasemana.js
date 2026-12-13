@@ -2,12 +2,13 @@
 // 1 documento por DIA: { data, notas: [ {texto, cor}, ... ], atualizadoEm }
 // Cada anotação tem o horário no início do texto (ex.: "09:00 Buscar películas").
 import { URLS } from '../../shared/app-config.js';
-import { serverTimestamp } from '../../firebase/client.js';
+import { db, doc, runTransaction, serverTimestamp } from '../../firebase/client.js';
 import { AgendaRepository as Agenda } from '../../repositories/diario.repository.js';
 import { initModulo } from '../../scripts/kernel.js';
 import { carregarPermissoes, podeVisualizar, podeCriar, podeEditar } from '../../shared/permissoes.js';
 import { escHtml } from '../../shared/sanitize.js';
 import { formatDateOnly as fmtData } from '../../shared/date-utils.js';
+import { getTenantId } from '../../shared/tenant-context.js';
 import {
   gerarIdTarefa,
   lerLinkInteligente,
@@ -144,6 +145,8 @@ const evCopiarBtn     = $('ag-copiar-evento');
 const evDescartarBtn  = $('ag-descartar-evento');
 const abrirNovoEvBtn  = $('ag-abrir-novo-evento');
 const copiarDiaBtn    = $('ag-copiar-dia');
+const duplicarDiaBtn  = $('ag-duplicar-dia');
+const duplicarSemanaBtn = $('ag-duplicar-semana');
 const tarefasListaEl  = $('ag-tarefas-lista');
 const tarefasCountEl  = $('ag-tarefas-count');
 const alertaVivoEl    = $('ag-alerta-vivo');
@@ -854,6 +857,104 @@ async function copiarTarefaIndividual(taskId, btnAlvo) {
     toast('📋 Tarefa copiada!');
   }
 }
+
+function deslocarDataISO(iso, dias) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+function segundaDaSemana(iso) {
+  const dia = new Date(`${iso}T12:00:00Z`).getUTCDay();
+  return deslocarDataISO(iso, dia === 0 ? -6 : 1 - dia);
+}
+
+function clonarTarefaPendente(tarefa) {
+  return criarRegistroTarefa({
+    hora: tarefa.hora, titulo: tarefa.titulo, descricao: tarefa.descricao,
+    lembrete: tarefa.lembrete, cor: tarefa.cor, concluido: false,
+  });
+}
+
+async function duplicarDatas(mapeamento, descricao) {
+  if (!(podeCriar('agenda') && podeEditar('agenda'))) return;
+  if (!getTenantId()) { toast('⚠️ Empresa não identificada; atualize a Agenda e tente novamente'); return; }
+  await Promise.race([promessaCargaInicial, new Promise((r) => setTimeout(r, 1200))]);
+  const planos = mapeamento.map(({ origem, destino }) => {
+    const fonte = notas[origem] || [];
+    const existentes = notas[destino] || [];
+    return { origem, destino, fonte, existentes, total: fonte.length };
+  });
+  const total = planos.reduce((s, p) => s + p.total, 0);
+  if (!total) { toast('⚠️ Não há tarefas para duplicar nesse período'); return; }
+  try {
+    await Promise.all(planos.filter(p => p.total).map(async (p) => {
+      const docDestino = await Agenda.getById(p.destino);
+      p.existentes = Array.isArray(docDestino?.notas) ? docDestino.notas : [];
+    }));
+  } catch (e) {
+    console.warn('[Agenda] falha ao consultar destinos para duplicação:', e);
+    toast('⚠️ Não foi possível conferir as tarefas de destino; nada foi gravado');
+    return;
+  }
+  const destinoResumo = planos.filter(p => p.total).map(p =>
+    `${fmtData(p.destino)}: ${p.existentes.length} tarefa(s) já existente(s)`
+  ).join('\n');
+  const confirmacao = `${descricao}\n\nSerão copiadas ${total} tarefa(s).\n\n${destinoResumo}\n\nAs tarefas existentes serão mantidas e as cópias ficarão não concluídas. Continuar?`;
+  if (!window.confirm(confirmacao)) return;
+
+  for (const plano of planos) {
+    if (!plano.total) continue;
+    const copias = plano.fonte.map(clonarTarefaPendente);
+    const ref = doc(db, 'agenda', plano.destino);
+    try {
+      const notasGravadas = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const atuais = snap.exists() && Array.isArray(snap.data().notas) ? snap.data().notas : [];
+        const novas = [...atuais, ...copias];
+        const campos = snap.exists() ? { notas: novas, atualizadoEm: serverTimestamp() } : {
+          data: plano.destino, notas: novas,
+          cor: corPorDia[plano.destino] || corPorDia[plano.origem] || COR_PADRAO,
+          alertaHora: '', alertaDashboard: false, recorrencia: '', recorrenciaExcluir: [],
+          recorrenciaPararEm: '', textoCor: 'preto', atualizadoEm: serverTimestamp(),
+          empresa_id: getTenantId(),
+        };
+        tx.set(ref, campos, { merge: true });
+        return novas;
+      });
+      notas[plano.destino] = deduplicarListaTarefas(notasGravadas);
+      docIds[plano.destino] = [plano.destino];
+    } catch (e) {
+      console.warn('[Agenda] falha ao duplicar tarefas:', e);
+      toast(`⚠️ Falha ao gravar ${fmtData(plano.destino)}; verifique a conexão`);
+      return;
+    }
+  }
+  renderCalendario();
+  if (diaSelecionado in notas) renderTarefasLista();
+  toast(`✅ ${total} tarefa(s) duplicada(s)`);
+}
+
+duplicarDiaBtn?.addEventListener('click', async () => {
+  const destino = window.prompt('Data de destino (AAAA-MM-DD):', deslocarDataISO(diaSelecionado, 1));
+  if (!destino) return;
+  if (!parseDataParam(destino).valido) { toast('⚠️ Data inválida'); return; }
+  if (destino === diaSelecionado) { toast('⚠️ Escolha uma data diferente'); return; }
+  await duplicarDatas([{ origem: diaSelecionado, destino }], `Duplicar tarefas de ${fmtData(diaSelecionado)} para ${fmtData(destino)}?`);
+});
+
+duplicarSemanaBtn?.addEventListener('click', async () => {
+  const origemSegunda = segundaDaSemana(diaSelecionado);
+  const destinoEscolhido = window.prompt('Informe uma data da semana de destino (AAAA-MM-DD):', deslocarDataISO(origemSegunda, 7));
+  if (!destinoEscolhido) return;
+  if (!parseDataParam(destinoEscolhido).valido) { toast('⚠️ Data inválida'); return; }
+  const destinoSegunda = segundaDaSemana(destinoEscolhido);
+  if (destinoSegunda === origemSegunda) { toast('⚠️ Escolha outra semana'); return; }
+  const mapa = Array.from({ length: 7 }, (_, i) => ({
+    origem: deslocarDataISO(origemSegunda, i), destino: deslocarDataISO(destinoSegunda, i),
+  }));
+  await duplicarDatas(mapa, `Duplicar a semana ${fmtData(mapa[0].origem)} a ${fmtData(mapa[6].origem)} para ${fmtData(mapa[0].destino)} a ${fmtData(mapa[6].destino)}?`);
+});
 
 // ── Verificador de lembretes individuais em tempo real na Agenda ────
 function verificarLembretesVivos() {
