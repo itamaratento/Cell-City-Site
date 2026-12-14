@@ -231,6 +231,7 @@ window.salvarLancamento = async function () {
     const data      = document.getElementById('data').value;
     const obs       = document.getElementById('obs').value.trim();
     const localVenda = normalizarLocal(document.getElementById('local-venda')?.value);
+    const origemCliente = (document.getElementById('origem-cliente')?.value || '').trim();
 
     if (!descricao) return showToast('Informe a descrição.');
     if (!categoria) return showToast('Selecione uma categoria.');
@@ -258,7 +259,7 @@ window.salvarLancamento = async function () {
                 'Cadastrar'
             );
             if (cadastrar) {
-                _vendaPendente = { tipo, descricao, categoria, valor, custo, data, obs, localVenda };
+                _vendaPendente = { tipo, descricao, categoria, valor, custo, data, obs, localVenda, origemCliente };
                 abrirModalNovoProduto(descricao, valor, custo);
                 return;
             }
@@ -270,7 +271,7 @@ window.salvarLancamento = async function () {
     btn.textContent = 'Salvando...';
 
     try {
-        await _executarSalvamento({ tipo, descricao, categoria, valor, custo, data, obs, localVenda });
+        await _executarSalvamento({ tipo, descricao, categoria, valor, custo, data, obs, localVenda, origemCliente });
     } catch (e) {
         console.error('[CAIXA] Erro ao salvar:', e);
         showToast('Erro ao salvar. Tente novamente.');
@@ -305,6 +306,8 @@ window.editarLancamento = function (id) {
     document.getElementById('edit-custo').value = l.custo || '';
     const editLocal = document.getElementById('edit-local-venda');
     if (editLocal) editLocal.value = normalizarLocal(l.localVenda);
+    const editOrigem = document.getElementById('edit-origem-cliente');
+    if (editOrigem) editOrigem.value = (l.origemCliente || '').trim();
 
     document.querySelectorAll('#modal-edicao .tipo-btn').forEach(b => {
         b.classList.toggle('ativo', b.dataset.tipo === l.tipo);
@@ -343,6 +346,7 @@ window.salvarEdicao = async function () {
     const valor     = parseFloat(document.getElementById('edit-valor').value);
     const custo     = parseFloat(document.getElementById('edit-custo').value) || 0;
     const localVenda = normalizarLocal(document.getElementById('edit-local-venda')?.value);
+    const origemCliente = (document.getElementById('edit-origem-cliente')?.value || '').trim();
 
     if (!descricao || !categoria || !valor || valor <= 0) {
         return showToast('Preencha descrição, categoria e valor.');
@@ -360,7 +364,7 @@ window.salvarEdicao = async function () {
 
     try {
         await updateDoc(doc(db, COL_LANCAMENTOS, id), {
-            tipo, descricao, categoria, valor, custo, localVenda,
+            tipo, descricao, categoria, valor, custo, localVenda, origemCliente,
             lucro: calcularLucro(tipo, valor, custo),
             data: camposData.dia,
             ...camposData,
@@ -461,11 +465,12 @@ function cardLancamento(l) {
     const valorExibido = l.tipo === 'saida' ? l.valor : lucro;
     const temCusto = l.tipo !== 'saida' && (l.custo || 0) > 0;
     const localTxt = l.tipo === 'saida' ? '' : ` · ${labelLocal(normalizarLocal(l.localVenda))}`;
+    const origemTxt = (l.origemCliente && String(l.origemCliente).trim()) ? ` · 📣 ${esc(String(l.origemCliente).trim())}` : '';
     return `
         <div class="lancamento-card tipo-${l.tipo}">
             <div class="lanc-info">
                 <div class="lanc-desc">${esc(l.descricao)}</div>
-                <div class="lanc-meta">${esc(l.categoria)} · ${l.data}${localTxt}</div>
+                <div class="lanc-meta">${esc(l.categoria)} · ${l.data}${localTxt}${origemTxt}</div>
                 ${temCusto ? `<div class="lanc-bruto">💵 bruto: ${formatarMoeda(l.valor)}</div>` : ''}
                 ${l.obs ? `<div class="lanc-obs">${esc(l.obs)}</div>` : ''}
             </div>
@@ -722,6 +727,8 @@ function limparForm() {
     document.getElementById('data').value      = hoje();
     const localEl = document.getElementById('local-venda');
     if (localEl) localEl.value = LOCAL_LOJA;
+    const origemEl = document.getElementById('origem-cliente');
+    if (origemEl) origemEl.value = '';
     const campoLocal = document.getElementById('campo-local-venda');
     if (campoLocal) campoLocal.style.display = '';
     document.getElementById('lucroAuto').value = '';
@@ -915,12 +922,13 @@ window.salvarNovoProduto = async function () {
 };
 
 // ── Core: salvar lançamento no Firestore + estoque ─────────────
-async function _executarSalvamento({ tipo, descricao, categoria, valor, custo, data, obs, localVenda }) {
+async function _executarSalvamento({ tipo, descricao, categoria, valor, custo, data, obs, localVenda, origemCliente = '' }) {
     const camposData = camposDataLancamento(data);
     const local = tipo === 'saida' ? LOCAL_LOJA : normalizarLocal(localVenda);
     await addDoc(collection(db, COL_LANCAMENTOS), {
         tipo, descricao, categoria, valor, custo,
         localVenda: local,
+        origemCliente: String(origemCliente || '').trim(),
         lucro: calcularLucro(tipo, valor, custo),
         data: camposData.dia,
         ...camposData,
@@ -995,6 +1003,7 @@ window.salvarVendaRapida = async function () {
             local: document.getElementById('vr-local')?.value,
             quantidade: document.getElementById('vr-qty')?.value,
             dataYYYYMMDD: hoje(),
+            origemCliente: document.getElementById('vr-origem-cliente')?.value || '',
         });
         _produtoVinculado = _vrProduto;
         const qtyEl = document.getElementById('qty-venda');
@@ -1007,6 +1016,8 @@ window.salvarVendaRapida = async function () {
         if (sel) { sel.style.display = 'none'; sel.textContent = ''; }
         const q = document.getElementById('vr-qty');
         if (q) q.value = '1';
+        const vrOrigem = document.getElementById('vr-origem-cliente');
+        if (vrOrigem) vrOrigem.value = '';
         showToast('⚡ Venda rápida salva.');
     } catch (e) {
         showToast(e.message || 'Erro na venda rápida.');

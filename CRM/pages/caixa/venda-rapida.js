@@ -20,7 +20,7 @@ export function buscarProdutosPorNome(produtos, termo, limite = 12) {
 /**
  * Monta payload de lançamento para venda rápida (1 clique).
  */
-export function montarPayloadVendaRapida({ produto, local, quantidade, dataYYYYMMDD }) {
+export function montarPayloadVendaRapida({ produto, local, quantidade, dataYYYYMMDD, origemCliente = '' }) {
   if (!produto || !produto.nome) throw new Error('Selecione um produto');
   const qty = Math.max(1, parseInt(quantidade, 10) || 1);
   const loc = normalizarLocal(local);
@@ -36,6 +36,7 @@ export function montarPayloadVendaRapida({ produto, local, quantidade, dataYYYYM
     data: dataYYYYMMDD,
     obs: loc === LOCAL_FEIRA ? 'Venda rápida (Feira)' : 'Venda rápida (Loja)',
     localVenda: loc,
+    origemCliente: String(origemCliente || '').trim(),
     quantidade: qty,
     produtoId: produto.id || null,
   };
