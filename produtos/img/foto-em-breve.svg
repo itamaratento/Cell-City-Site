@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="750" viewBox="0 0 1000 750" role="img" aria-label="Foto em breve">
+<rect width="1000" height="750" fill="#eef2ee"/>
+<g fill="none" stroke="#115A26" stroke-width="16" stroke-linejoin="round"><rect x="310" y="180" width="380" height="240" rx="16"/><path d="M250 470h500l-28 40H278z"/></g>
+<text x="500" y="620" text-anchor="middle" font-family="Arial,sans-serif" font-size="56" font-weight="700" fill="#115A26">Foto em breve</text>
+</svg>
